@@ -15,11 +15,7 @@ ns.Minimap = Minimap_
 -- went round INSIDE the map, while the other addons' buttons sat on the enlarged border. The radius
 -- was a fixed 80, inside a 198 map; the common minimap-button library uses half the minimap's width
 -- plus 5, read at every placement. Same numbers here, and the button follows when the size changes.
-local RIM = 5
 
-local function Radius()
-    return Minimap:GetWidth() / 2 + RIM
-end
 local button
 
 -- Icon candidates, from the preferred one to the last resort. The CLIENT chooses, through
@@ -43,9 +39,7 @@ ns.ICON_CANDIDATES = ICON_CANDIDATES
 
 local function Reposition()
     local angle = math.rad(ns.db.minimap and ns.db.minimap.angle or 210)
-    local radius = Radius()
-    button:SetPoint("CENTER", Minimap, "CENTER",
-        math.cos(angle) * radius, math.sin(angle) * radius)
+    ns.Style.MinimapPoint(button, angle)   -- round or square: Style.lua (26/11)
 end
 
 --------------------------------------------------------------------------------
@@ -307,7 +301,7 @@ function Minimap_.Create()
         self:SetScript("OnUpdate", nil)
     end)
 
-    Minimap:HookScript("OnSizeChanged", Reposition)
+    ns.Style.MinimapFollow(Reposition)
     Reposition()
     Minimap_.Refresh()
     return button
