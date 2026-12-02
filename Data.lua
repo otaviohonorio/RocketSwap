@@ -167,6 +167,7 @@ end
 -- game's own tab name. Switching is C_SpecializationInfo.SetActiveSpecGroup (no return value) and the game answers with
 -- ACTIVE_TALENT_GROUP_CHANGED (Blizzard_PlayerSpells/Camelot/ClassTalents, SpecializationInfoDocumentation, 1.60.1).
 local FOREVER = WOW_PROJECT_ID ~= nil and WOW_PROJECT_ID == rawget(_G, "WOW_PROJECT_CAMELOT")
+local ConfirmForeverSpec   -- defined before Steps.spec
 Data.FOREVER = FOREVER
 
 local function ForeverGroups()
@@ -1268,6 +1269,27 @@ local function RetrySpec(preset, wanted)
     return "wait"
 end
 
+local FOREVER_CONFIRM = 1.5
+
+--- The Forever's check after `SetActiveSpecGroup` (see the call in `Steps.spec`): still on this step, no cast in
+--- flight and the group not switched means the game dropped the request.
+ConfirmForeverSpec = function(preset, wanted)
+    local token = running
+    C_Timer.After(FOREVER_CONFIRM, function()
+        if not running or running ~= token then return end
+        if running.steps[running.at] ~= "spec" then return end
+        if CastInFlight() or Data.GetCurrentSpecIndex() == wanted then return end
+        if ns.Log then ns.Log.Add("recusa", { passo = "spec", conjurando = "nenhum", id = 0, silenciosa = true }) end
+
+        local outcome, message = RetrySpec(preset, wanted)
+        if outcome == "abort" then
+            if ns.Log then ns.Log.Step("spec", outcome, message) end
+            NoteOutcome("spec", outcome)
+            Finish(false, message)
+        end
+    end)
+end
+
 function Steps.spec(preset)
     local wanted = preset.spec
     if not wanted or wanted == Data.GetCurrentSpecIndex() then return "skip" end
@@ -1342,6 +1364,17 @@ function Steps.spec(preset)
         -- no return value: a call that did not raise is taken as accepted; the game's event confirms it
         ok = pcall(C_SpecializationInfo.SetActiveSpecGroup, wanted)
         if ns.Log then ns.Log.Call("spec", "SetActiveSpecGroup(" .. tostring(wanted) .. ")", ok) end
+        if ok then
+            -- ⛑ THE FOREVER REFUSES IN SILENCE (GitHub issue #1, 02/12/2026: a set with an appearance switched the
+            -- appearance, never started the spec cast, sat until the 45 s deadline and only the second click switched).
+            -- `SetActiveSpecGroup` returns nothing, so the refusal the retail's `SetSpecialization` reports as `false`
+            -- -- the appearance cast of the click still starting -- left no trace. A request the game took shows the
+            -- "Applying talents" cast at once (the game's own button counts on it: ClassTalentActiveSpecMixin,
+            -- Camelot, 1.60.1). No cast and no switch a moment later is the refusal: insist, as the retail does.
+            Arm()
+            ConfirmForeverSpec(preset, wanted)
+            return "wait"
+        end
     elseif C_SpecializationInfo and C_SpecializationInfo.SetSpecialization then
         ok, aceito = pcall(C_SpecializationInfo.SetSpecialization, wanted)
         if ns.Log then
