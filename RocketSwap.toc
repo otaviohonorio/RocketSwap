@@ -1,4 +1,4 @@
-## Interface: 120100, 120105
+## Interface: 120105, 120107
 
 ## Title: |cffff6a00Rocket|r Swap
 ## Notes: Presets that tie specialization, talents and gear together — switch all three with one click.
